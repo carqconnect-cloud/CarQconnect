@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:mappls_gl/mappls_gl.dart' as mappls;
 import '../../theme/app_theme.dart';
@@ -38,6 +39,7 @@ class FullScreenMapScreen extends StatefulWidget {
 
 class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
   mappls.MapplsMapController? _mapplsController;
+  final MapController _mapController = MapController();
 
   String get _routeTitle {
     final startName = widget.startLabel.split(',').first.trim();
@@ -77,7 +79,6 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
   }
 
   void _fitRoute() {
-    if (_mapplsController == null) return;
     final points = _effectivePoints;
     if (points.length < 2) return;
 
@@ -94,32 +95,55 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
     }
 
     if ((maxLat - minLat).abs() < 0.0001 && (maxLng - minLng).abs() < 0.0001) {
-      _mapplsController?.animateCamera(
-        mappls.CameraUpdate.newLatLngZoom(mappls.LatLng(minLat, minLng), 14.0),
-      );
+      if (_mapplsController != null) {
+        _mapplsController?.animateCamera(
+          mappls.CameraUpdate.newLatLngZoom(mappls.LatLng(minLat, minLng), 14.0),
+        );
+      } else {
+        _mapController.move(ll.LatLng(minLat, minLng), 14.0);
+      }
       return;
     }
 
-    _mapplsController?.animateCamera(
-      mappls.CameraUpdate.newLatLngBounds(
-        mappls.LatLngBounds(
-          southwest: mappls.LatLng(minLat, minLng),
-          northeast: mappls.LatLng(maxLat, maxLng),
+    if (_mapplsController != null) {
+      _mapplsController?.animateCamera(
+        mappls.CameraUpdate.newLatLngBounds(
+          mappls.LatLngBounds(
+            southwest: mappls.LatLng(minLat, minLng),
+            northeast: mappls.LatLng(maxLat, maxLng),
+          ),
+          left: 56,
+          top: 110,
+          right: 56,
+          bottom: 90,
         ),
-        left: 56,
-        top: 110,
-        right: 56,
-        bottom: 90,
-      ),
-    );
+      );
+    } else {
+      _mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints(points),
+          padding: const EdgeInsets.only(left: 56, top: 110, right: 56, bottom: 90),
+        ),
+      );
+    }
   }
 
   void _zoomIn() {
-    _mapplsController?.animateCamera(mappls.CameraUpdate.zoomIn());
+    if (_mapplsController != null) {
+      _mapplsController?.animateCamera(mappls.CameraUpdate.zoomIn());
+    } else {
+      final cam = _mapController.camera;
+      _mapController.move(cam.center, (cam.zoom + 1.0).clamp(3.0, 20.0));
+    }
   }
 
   void _zoomOut() {
-    _mapplsController?.animateCamera(mappls.CameraUpdate.zoomOut());
+    if (_mapplsController != null) {
+      _mapplsController?.animateCamera(mappls.CameraUpdate.zoomOut());
+    } else {
+      final cam = _mapController.camera;
+      _mapController.move(cam.center, (cam.zoom - 1.0).clamp(3.0, 20.0));
+    }
   }
 
   void _handleBack() {
@@ -158,6 +182,7 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
                   // 1. Fullscreen Map Engine (Mappls Native on Android / FlutterMap on Web)
                   Positioned.fill(
                     child: InteractiveTripMap(
+                      controller: _mapController,
                       startLocation: widget.startLocation,
                       endLocation: widget.endLocation,
                       routePoints: widget.routePoints,

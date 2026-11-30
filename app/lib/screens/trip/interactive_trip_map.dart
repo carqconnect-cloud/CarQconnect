@@ -9,7 +9,6 @@ import 'package:mappls_gl/mappls_gl.dart' as mappls;
 
 import '../../theme/app_theme.dart';
 import '../../utils/map_config.dart';
-import '../../widgets/mappls_native_map.dart';
 
 class InteractiveTripMap extends StatefulWidget {
   final LatLng startLocation;
@@ -332,34 +331,6 @@ class _InteractiveTripMapState extends State<InteractiveTripMap> {
         final routeColor = isLight
             ? const Color(0xFF0066FF)
             : const Color(0xFF00C2FF);
-
-        final isMobileNative = !kIsWeb &&
-            (defaultTargetPlatform == TargetPlatform.android ||
-                defaultTargetPlatform == TargetPlatform.iOS);
-
-        if (isMobileNative) {
-          return Container(
-            color: isDarkTheme
-                ? const Color(0xFF0C1017)
-                : const Color(0xFFF1F5F9),
-            child: MapplsNativeMap(
-              initialCenter: _center,
-              initialZoom: widget.isNavigationMode ? _overviewZoom : widget.initialZoom,
-              routePoints: widget.routePoints,
-              startLocation: effectiveStart,
-              endLocation: effectiveEnd,
-              stopLocations: widget.stopLocations,
-              stopLabels: widget.stopLabels,
-              currentLocation: widget.currentLocation,
-              heading: widget.heading,
-              isNavigationMode: widget.isNavigationMode,
-              isTwoWheeler: widget.isTwoWheeler,
-              interactive: widget.interactive,
-              isDark: isDarkTheme,
-              onMapCreated: widget.onMapplsMapCreated,
-            ),
-          );
-        }
 
         return Container(
           color: isDarkTheme

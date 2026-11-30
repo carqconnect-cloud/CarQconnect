@@ -211,7 +211,7 @@ export async function openVehicleDrawer(id: string) {
         <div class="kv"><span class="k">Mileage</span><span class="v">${v.mileage || '—'} km/l</span></div>
         <div class="kv"><span class="k">Owner</span><span class="v">${escapeHtml(v.ownerName)}</span></div>
         <div class="kv"><span class="k">Added on</span><span class="v">${fmtDate(new Date(v.addedAt || v.createdAt).getTime())}</span></div>
-        <div class="kv"><span class="k">Document expiry</span><span class="v">${fmtDocExpiry(v.docExpiry)}</span></div>
+        <div class="kv"><span class="k">Document expiry</span><span class="v">${fmtDocExpiry(effectiveDocExpiry)}</span></div>
       </div>
       ${v.imagePath ? `<div style="margin-top:16px;text-align:center;"><img src="${v.imagePath.startsWith('http') || v.imagePath.startsWith('/') ? v.imagePath : '/' + v.imagePath}" alt="${escapeHtml(displayModel)}" style="max-height:120px;object-fit:contain;margin:0 auto;display:block;" onerror="this.style.display='none'" /></div>` : ''}`;
       }
@@ -662,8 +662,8 @@ export function registerVehicleSection() {
             ${
               frontUrl || backUrl
                 ? `<div style="display:flex;flex-direction:column;gap:14px;">
-                    ${frontUrl ? `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span class="muted" style="font-size:12px;font-weight:600;">Front Image</span><a href="${escapeHtml(frontUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--primary);text-decoration:none;">Open full image ↗</a></div><img src="${escapeHtml(frontUrl)}" alt="Front Image" style="width:100%;max-height:320px;object-fit:contain;border-radius:10px;border:1px solid var(--border);background:#0b1220;display:block;" /></div>` : ''}
-                    ${backUrl ? `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span class="muted" style="font-size:12px;font-weight:600;">Back Image</span><a href="${escapeHtml(backUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--primary);text-decoration:none;">Open full image ↗</a></div><img src="${escapeHtml(backUrl)}" alt="Back Image" style="width:100%;max-height:320px;object-fit:contain;border-radius:10px;border:1px solid var(--border);background:#0b1220;display:block;" /></div>` : ''}
+                    ${frontUrl ? `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span class="muted" style="font-size:12px;font-weight:600;">Front Image</span><a href="${escapeHtml(frontUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--primary);text-decoration:none;">Open full image ↗</a></div><img src="${escapeHtml(frontUrl)}" referrerpolicy="no-referrer" alt="Front Image" style="width:100%;max-height:320px;object-fit:contain;border-radius:10px;border:1px solid var(--border);background:#0b1220;display:block;" /></div>` : ''}
+                    ${backUrl ? `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span class="muted" style="font-size:12px;font-weight:600;">Back Image</span><a href="${escapeHtml(backUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--primary);text-decoration:none;">Open full image ↗</a></div><img src="${escapeHtml(backUrl)}" referrerpolicy="no-referrer" alt="Back Image" style="width:100%;max-height:320px;object-fit:contain;border-radius:10px;border:1px solid var(--border);background:#0b1220;display:block;" /></div>` : ''}
                   </div>`
                 : '<p class="muted" style="font-size:13px;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;text-align:center;">No image uploaded for this document.</p>'
             }

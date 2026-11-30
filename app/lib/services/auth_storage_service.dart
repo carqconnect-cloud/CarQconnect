@@ -384,17 +384,17 @@ class AuthStorageService {
 
           if (newAccess.isNotEmpty) {
             Globals.accessToken = newAccess;
-            await _writeSecureToken(_keyAccessToken, newAccess);
             await prefs.setString(_keyAccessToken, newAccess);
+            await _writeSecureToken(_keyAccessToken, newAccess);
             if (newRefresh != null && newRefresh.toString().isNotEmpty) {
-              await _writeSecureToken(_keyRefreshToken, newRefresh.toString());
               await prefs.setString(_keyRefreshToken, newRefresh.toString());
+              await _writeSecureToken(_keyRefreshToken, newRefresh.toString());
             }
             debugPrint('Session refreshed successfully and stored in encrypted storage');
             return true;
           }
         }
-      } else if (res.statusCode == 401 || res.statusCode == 403) {
+      } else if (res.statusCode == 401) {
         await handleSessionExpired();
       }
     } catch (e) {

@@ -547,11 +547,15 @@ export const authService = {
     if (!stored) throw ApiError.unauthorized('Invalid refresh token');
 
     if (stored.revokedAt) {
-      const idToRevoke =
-        stored.superAdminId || stored.subSuperAdminId || stored.userId || (stored as any).crmUserId;
-      if (idToRevoke) {
-        await authRepository.revokeAllUserTokens(idToRevoke);
-        logger.warn({ userId: idToRevoke }, 'Refresh token reuse detected - all sessions revoked');
+      const revokedAgoMs = Date.now() - stored.revokedAt.getTime();
+      // Allow a 30s grace window for concurrent/retried refresh calls before nuking all sessions
+      if (!stored.replacedById || revokedAgoMs > 30_000) {
+        const idToRevoke =
+          stored.superAdminId || stored.subSuperAdminId || stored.userId || (stored as any).crmUserId;
+        if (idToRevoke) {
+          await authRepository.revokeAllUserTokens(idToRevoke);
+          logger.warn({ userId: idToRevoke }, 'Refresh token reuse detected - all sessions revoked');
+        }
       }
       throw ApiError.unauthorized('Refresh token has been revoked');
     }

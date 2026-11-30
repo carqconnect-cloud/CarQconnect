@@ -15,6 +15,7 @@ import 'document_page.dart';
 import 'add_documents.dart';
 import 'document_details.dart';
 import '../../widgets/animated_back_arrow.dart';
+import '../../widgets/vehicle_dropdown_picker.dart';
 
 export 'document_page.dart';
 export 'add_documents.dart';
@@ -127,11 +128,34 @@ class _VehicleDocumentsScreenState extends State<VehicleDocumentsScreen>
     }
   }
 
-  List<VehicleDocument> get _filteredDocuments {
-    if (_selectedFilter == 'All') {
+  String _normReg(String? value) {
+    return (value ?? '').replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
+  }
+
+  List<VehicleDocument> get _vehicleDocuments {
+    final activeReg = _normReg(Globals.vehicleRegistration);
+    final activeId = VehicleDropdownPicker.activeVehicleId;
+    if (activeReg.isEmpty && activeId.isEmpty) {
       return _documents;
+    }
+    return _documents.where((doc) {
+      if (activeId.isNotEmpty && doc.vehicleId != null && doc.vehicleId!.isNotEmpty) {
+        return doc.vehicleId == activeId;
+      }
+      final docReg = _normReg(doc.regNumber);
+      if (activeReg.isNotEmpty && docReg.isNotEmpty) {
+        return docReg == activeReg;
+      }
+      return false;
+    }).toList();
+  }
+
+  List<VehicleDocument> get _filteredDocuments {
+    final baseDocs = _vehicleDocuments;
+    if (_selectedFilter == 'All') {
+      return baseDocs;
     } else if (_selectedFilter == 'Valid') {
-      return _documents
+      return baseDocs
           .where(
             (doc) =>
                 doc.status == DocumentStatus.valid ||
@@ -139,15 +163,15 @@ class _VehicleDocumentsScreenState extends State<VehicleDocumentsScreen>
           )
           .toList();
     } else if (_selectedFilter == 'Expiring Soon') {
-      return _documents
+      return baseDocs
           .where((doc) => doc.status == DocumentStatus.expiringSoon)
           .toList();
     } else if (_selectedFilter == 'Expired') {
-      return _documents
+      return baseDocs
           .where((doc) => doc.status == DocumentStatus.expired)
           .toList();
     }
-    return _documents;
+    return baseDocs;
   }
 
   void _showHelpDialog() {

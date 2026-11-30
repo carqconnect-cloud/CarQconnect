@@ -310,7 +310,25 @@ class _HomeScreenState extends State<HomeScreen>
           if (data['success'] == true && data['data'] != null) {
             final List list = data['data'];
             if (list.isNotEmpty) {
-              final v = list.first;
+              final activeReg = Globals.vehicleRegistration
+                  .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '')
+                  .toUpperCase();
+              final activeName = Globals.vehicleModel.trim().toLowerCase();
+              final matched = list.where((item) {
+                if (item is! Map) return false;
+                final r = (item['regNumber'] ?? item['reg'] ?? '')
+                    .toString()
+                    .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '')
+                    .toUpperCase();
+                final n = (item['name'] ?? item['model'] ?? '')
+                    .toString()
+                    .trim()
+                    .toLowerCase();
+                if (activeReg.isNotEmpty && r == activeReg) return true;
+                if (activeReg.isEmpty && activeName.isNotEmpty && n == activeName) return true;
+                return false;
+              }).toList();
+              final v = matched.isNotEmpty ? matched.first : list.first;
               final newModel = v['name'] ?? Globals.vehicleModel;
               final newReg = v['regNumber'] ?? Globals.vehicleRegistration;
               final imagePath = v['imagePath'] as String?;

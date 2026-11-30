@@ -977,6 +977,10 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen>
                   .map((v) => v.copyWith(isSelected: v.id == vehicle.id))
                   .toList();
             });
+            AuthStorageService.updateVehicle(
+              vehicleModel: vehicle.name,
+              vehicleRegistration: vehicle.regNumber,
+            );
             ScreenRefreshService.notifyRefreshed();
             Navigator.push(
               context,

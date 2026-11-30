@@ -5,6 +5,7 @@ import '../../loading.dart';
 import '../../services/auth_storage_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/animated_back_arrow.dart';
+import '../../widgets/vehicle_dropdown_picker.dart';
 import '../documents/document_screens.dart';
 import '../fastag/fastag_screen.dart';
 import '../qr/my_qr_screen.dart';
@@ -210,14 +211,18 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
                                           v.imagePath,
                                           fit: BoxFit.cover,
                                           errorBuilder: (_, __, ___) => Icon(
-                                            Icons.directions_car_rounded,
+                                            VehicleDropdownPicker.isTwoWheeler(v.name)
+                                                ? Icons.two_wheeler_rounded
+                                                : Icons.directions_car_rounded,
                                             color: AppTheme.primaryBlue,
                                             size: 32,
                                           ),
                                         ),
                                       )
                                     : Icon(
-                                        Icons.directions_car_rounded,
+                                        VehicleDropdownPicker.isTwoWheeler(v.name)
+                                            ? Icons.two_wheeler_rounded
+                                            : Icons.directions_car_rounded,
                                         color: AppTheme.primaryBlue,
                                         size: 32,
                                       ),

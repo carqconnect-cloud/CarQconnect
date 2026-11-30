@@ -11,6 +11,8 @@ import '../../loading.dart';
 import '../../services/screen_refresh_service.dart';
 import '../../services/plan_limits_service.dart';
 import '../../utils/app_validators.dart';
+import '../../widgets/vehicle_dropdown_picker.dart';
+import '../trip/trip_service.dart';
 
 import 'package:flutter/material.dart';
 
@@ -650,7 +652,11 @@ class _AddRCScreenState extends State<AddRCScreen> {
   void initState() {
     super.initState();
     final doc = widget.documentToEdit;
-    _regNumberController = TextEditingController(text: doc?.regNumber ?? '');
+    _regNumberController = TextEditingController(
+      text: (doc?.regNumber.isNotEmpty == true)
+          ? doc!.regNumber
+          : Globals.vehicleRegistration,
+    );
     _ownerNameController = TextEditingController(text: doc?.ownerName ?? '');
     _issueDateController = TextEditingController(text: doc?.issueDate ?? '');
     _expiryDateController = TextEditingController(text: doc?.expiryDate ?? '');
@@ -912,6 +918,32 @@ class _AddRCScreenState extends State<AddRCScreen> {
           ? ApiConfig.url('/documents/${widget.documentToEdit!.id}')
           : ApiConfig.url('/documents');
 
+      String? vehicleId = widget.documentToEdit?.vehicleId;
+      if (vehicleId == null || vehicleId.isEmpty) {
+        final targetReg = _regNumberController.text
+            .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '')
+            .toUpperCase();
+        if (VehicleDropdownPicker.activeVehicleId.isNotEmpty &&
+            targetReg ==
+                Globals.vehicleRegistration
+                    .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '')
+                    .toUpperCase()) {
+          vehicleId = VehicleDropdownPicker.activeVehicleId;
+        } else {
+          final vehicles = await TripService.loadCachedUserVehicles();
+          for (final v in vehicles) {
+            final vReg = (v['regNumber'] ?? v['reg'] ?? '')
+                .toString()
+                .replaceAll(RegExp(r'[^a-zA-Z0-9]'), '')
+                .toUpperCase();
+            if (targetReg.isNotEmpty && vReg == targetReg) {
+              vehicleId = (v['id'] ?? '').toString();
+              break;
+            }
+          }
+        }
+      }
+
       final requestBody = jsonEncode({
         'title': widget.title.replaceAll('Add ', '').replaceAll('Edit ', ''),
         'docType': widget.documentType.toLowerCase().contains('rc')
@@ -919,6 +951,7 @@ class _AddRCScreenState extends State<AddRCScreen> {
             : 'document',
         'status': 'Valid',
         'regNumber': _regNumberController.text.trim(),
+        if (vehicleId != null && vehicleId.isNotEmpty) 'vehicleId': vehicleId,
         'ownerName': _ownerNameController.text.trim(),
         'issueDate': _selectedIssueDate?.toUtc().toIso8601String(),
         'expiryDate': _selectedExpiryDate?.toUtc().toIso8601String(),

@@ -6,6 +6,8 @@ import '../services/screen_refresh_service.dart';
 
 /// Shows an anchored dropdown menu of all user vehicles and updates the active selection.
 class VehicleDropdownPicker {
+  static String activeVehicleId = '';
+
   static bool isTwoWheeler(String name) {
     final lower = name.toLowerCase();
     return lower.contains('activa') ||
@@ -163,8 +165,10 @@ class VehicleDropdownPicker {
     );
 
     if (selected != null) {
+      final id = (selected['id'] ?? '').toString();
       final name = (selected['name'] ?? selected['model'] ?? 'Vehicle').toString();
       final reg = (selected['regNumber'] ?? selected['reg'] ?? '').toString();
+      activeVehicleId = id;
       Globals.vehicleModel = name;
       Globals.vehicleRegistration = reg;
       ScreenRefreshService.notifyRefreshed();

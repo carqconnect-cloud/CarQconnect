@@ -10,6 +10,7 @@ enum DocumentStatus { valid, expiringSoon, active, expired }
 
 class VehicleDocument {
   final String id;
+  final String? vehicleId;
   final String title;
   final String subtitle;
   final String docType;
@@ -25,6 +26,7 @@ class VehicleDocument {
 
   const VehicleDocument({
     required this.id,
+    this.vehicleId,
     required this.title,
     required this.subtitle,
     required this.docType,
@@ -81,6 +83,7 @@ class VehicleDocument {
 
     return VehicleDocument(
       id: json['id'] ?? '',
+      vehicleId: json['vehicleId']?.toString(),
       title: json['title'] ?? 'Document',
       subtitle: json['subtitle'] ?? '',
       docType: json['docType'] ?? 'unknown',
