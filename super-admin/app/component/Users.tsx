@@ -979,7 +979,7 @@ const AdminCustomers = () => {
                                 {doc.name}
                               </span>
                               <span className={`text-[10px] mt-1 ${uploadedDoc ? 'text-emerald-600 dark:text-emerald-400 font-semibold truncate max-w-[120px]' : 'text-gray-400 dark:text-zinc-500'}`}>
-                                {uploadedDoc ? uploadedDoc.name : 'Not Uploaded'}
+                                {uploadedDoc ? (uploadedDoc.name || uploadedDoc.title || 'Uploaded') : 'Not Uploaded'}
                               </span>
                             </div>
                           </div>
@@ -1405,8 +1405,8 @@ const AdminCustomers = () => {
               <div className="flex items-center gap-3">
                 <FileText className="text-blue-500" size={24} />
                 <div>
-                  <h3 className="font-bold text-gray-900 dark:text-white">{selectedDoc.type}</h3>
-                  <p className="text-xs text-gray-500">{selectedDoc.name}</p>
+                  <h3 className="font-bold text-gray-900 dark:text-white">{selectedDoc.type || selectedDoc.docType || selectedDoc.title || 'Document'}</h3>
+                  <p className="text-xs text-gray-500">{selectedDoc.name || selectedDoc.regNumber || selectedDoc.title || ''}</p>
                 </div>
               </div>
               <button onClick={() => setShowDocModal(false)} className="p-2 hover:bg-gray-200 dark:hover:bg-zinc-700 rounded-full transition-colors">

@@ -140,7 +140,13 @@ export function mapOrderFromApi(o: any) {
     customerId: o.userId,
     customerName,
     customerEmail: o.customerEmail || o.user?.email || '',
-    customerPhone: o.customerPhone || o.user?.phone || '—',
+    customerPhone:
+      o.customerPhone ||
+      o.user?.phone ||
+      o.phone ||
+      o.shippingAddress?.phone ||
+      o.address?.phone ||
+      '—',
     shippingAddress:
       o.shippingAddress ||
       (o.address
@@ -343,6 +349,26 @@ export async function openOrderDrawer(id: string) {
     const oData = raw?.data || raw;
     const o = mapOrderFromApi(oData);
     if (!o) throw new Error('Order not found');
+
+    if ((!o.customerPhone || o.customerPhone === '—') && (o.customerEmail || o.userId)) {
+      try {
+        const uRes: any = await apiClient.get('/admin/users', {
+          search: o.customerEmail || o.userId,
+          limit: 5,
+        });
+        const uItems = Array.isArray(uRes) ? uRes : uRes?.items || uRes?.data || [];
+        const matched = uItems.find(
+          (u: any) =>
+            (o.userId && u.id === o.userId) ||
+            (o.customerEmail && u.email && u.email.toLowerCase() === o.customerEmail.toLowerCase()),
+        );
+        if (matched?.phone && matched.phone !== '—') {
+          o.customerPhone = matched.phone;
+        }
+      } catch {
+        // Ignore fallback lookup failure
+      }
+    }
 
     const isQr = isQrOrder(o);
     const orderTypePill = isQr

@@ -151,6 +151,15 @@ class _RemindersScreenState extends State<RemindersScreen>
                             VehicleSelectorCard(
                               vehicleName: _vehicleName,
                               vehicleNumber: _vehicleReg,
+                              onVehicleSelected: (name, reg) {
+                                if (mounted) {
+                                  setState(() {
+                                    _vehicleName = name;
+                                    _vehicleReg = reg;
+                                  });
+                                }
+                                _fetchData(showSpinner: false);
+                              },
                             ),
 
                             const SizedBox(height: 18),

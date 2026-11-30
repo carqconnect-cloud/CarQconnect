@@ -631,6 +631,9 @@ class _AddRCScreenState extends State<AddRCScreen> {
   late TextEditingController _issueDateController;
   late TextEditingController _expiryDateController;
   String? _regError;
+  String? _ownerError;
+  String? _issueError;
+  String? _expiryError;
 
   bool _frontUploaded = false;
   bool _backUploaded = false;
@@ -680,16 +683,29 @@ class _AddRCScreenState extends State<AddRCScreen> {
     super.dispose();
   }
 
+  bool _isDateAfter(DateTime a, DateTime b) {
+    final da = DateTime(a.year, a.month, a.day);
+    final db = DateTime(b.year, b.month, b.day);
+    return da.isAfter(db);
+  }
+
   Future<void> _pickDate(
     TextEditingController controller,
-    DateTime initialDate,
-  ) async {
+    DateTime initialDate, {
+    DateTime? firstDate,
+  }) async {
+    final minDate = firstDate ?? DateTime(2000);
+    final maxDate = DateTime(2045);
+    var safeInitial = initialDate;
+    if (safeInitial.isBefore(minDate)) safeInitial = minDate;
+    if (safeInitial.isAfter(maxDate)) safeInitial = maxDate;
+
     final isLight = AppTheme.isLightNotifier.value;
     final picked = await showDatePicker(
       context: context,
-      initialDate: initialDate,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2045),
+      initialDate: safeInitial,
+      firstDate: minDate,
+      lastDate: maxDate,
       builder: (context, child) {
         return Theme(
           data: isLight
@@ -735,8 +751,15 @@ class _AddRCScreenState extends State<AddRCScreen> {
         controller.text = formatted;
         if (controller == _issueDateController) {
           _selectedIssueDate = picked;
+          _issueError = null;
+          if (_selectedExpiryDate != null &&
+              !_isDateAfter(_selectedExpiryDate!, picked)) {
+            _selectedExpiryDate = null;
+            _expiryDateController.clear();
+          }
         } else if (controller == _expiryDateController) {
           _selectedExpiryDate = picked;
+          _expiryError = null;
         }
       });
     }
@@ -847,11 +870,37 @@ class _AddRCScreenState extends State<AddRCScreen> {
 
   Future<void> _saveDocument() async {
     final regErr = AppValidators.validateVehicleNumber(_regNumberController.text);
-    if (regErr != null) {
-      setState(() => _regError = regErr);
+    final ownerErr = _ownerNameController.text.trim().isEmpty
+        ? 'Owner name is required'
+        : null;
+    final issueErr =
+        _selectedIssueDate == null ? 'Issue date is required' : null;
+    String? expiryErr;
+    if (_selectedExpiryDate == null) {
+      expiryErr = 'Expiry date is required';
+    } else if (_selectedIssueDate != null &&
+        !_isDateAfter(_selectedExpiryDate!, _selectedIssueDate!)) {
+      expiryErr = 'Expiry date must be after issue date';
+    }
+
+    if (regErr != null ||
+        ownerErr != null ||
+        issueErr != null ||
+        expiryErr != null) {
+      setState(() {
+        _regError = regErr;
+        _ownerError = ownerErr;
+        _issueError = issueErr;
+        _expiryError = expiryErr;
+      });
       return;
     }
-    setState(() => _regError = null);
+    setState(() {
+      _regError = null;
+      _ownerError = null;
+      _issueError = null;
+      _expiryError = null;
+    });
 
     setState(() {
       _isLoading = true;
@@ -949,6 +998,47 @@ class _AddRCScreenState extends State<AddRCScreen> {
         });
       }
     }
+  }
+
+  Widget _buildRequiredLabel(String label, bool isLight) {
+    return RichText(
+      text: TextSpan(
+        children: [
+          TextSpan(
+            text: label,
+            style: TextStyle(
+              color: isLight
+                  ? const Color(0xFF475569)
+                  : const Color(0xFFCBD5E1),
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const TextSpan(
+            text: '*',
+            style: TextStyle(
+              color: Colors.redAccent,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorText(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, left: 4),
+      child: Text(
+        message,
+        style: const TextStyle(
+          color: Color(0xFFEF4444),
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
   }
 
   Widget _buildUploadBox({
@@ -1156,30 +1246,7 @@ class _AddRCScreenState extends State<AddRCScreen> {
                           const SizedBox(height: 22),
 
                           // Field 1: Registration Number *
-                          RichText(
-                            text: TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: 'Registration Number ',
-                                  style: TextStyle(
-                                    color: isLight
-                                        ? const Color(0xFF475569)
-                                        : const Color(0xFFCBD5E1),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                const TextSpan(
-                                  text: '*',
-                                  style: TextStyle(
-                                    color: Colors.redAccent,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          _buildRequiredLabel('Registration Number ', isLight),
                           const SizedBox(height: 8),
                           Container(
                             height: 50,
@@ -1214,55 +1281,21 @@ class _AddRCScreenState extends State<AddRCScreen> {
                                 fontWeight: FontWeight.w600,
                                 letterSpacing: 0.5,
                               ),
-                              decoration: InputDecoration(
+                              decoration: const InputDecoration(
                                 border: InputBorder.none,
-                                contentPadding: const EdgeInsets.symmetric(
+                                contentPadding: EdgeInsets.symmetric(
                                   horizontal: 16,
                                   vertical: 14,
                                 ),
-                                suffixIcon: IconButton(
-                                  icon: Icon(
-                                    Icons.crop_free_rounded,
-                                    color: isLight
-                                        ? const Color(0xFF0066FF)
-                                        : const Color(0xFF00C2FF),
-                                    size: 22,
-                                  ),
-                                  onPressed: () async {
-                                    await _pickAndUploadImage(true);
-                                  },
-                                ),
                               ),
                             ),
                           ),
-                          if (_regError != null) ...[
-                            const SizedBox(height: 6),
-                            Padding(
-                              padding: const EdgeInsets.only(left: 4),
-                              child: Text(
-                                _regError!,
-                                style: const TextStyle(
-                                  color: Color(0xFFEF4444),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
+                          if (_regError != null) _buildErrorText(_regError!),
 
                           const SizedBox(height: 16),
 
-                          // Field 2: Owner Name
-                          Text(
-                            'Owner Name',
-                            style: TextStyle(
-                              color: isLight
-                                  ? const Color(0xFF475569)
-                                  : const Color(0xFFCBD5E1),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
+                          // Field 2: Owner Name *
+                          _buildRequiredLabel('Owner Name ', isLight),
                           const SizedBox(height: 8),
                           Container(
                             height: 50,
@@ -1272,14 +1305,22 @@ class _AddRCScreenState extends State<AddRCScreen> {
                                   : const Color(0xFF101726),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: isLight
-                                    ? const Color(0xFFE2E8F0)
-                                    : const Color(0xFF1E2B40),
+                                color: _ownerError != null
+                                    ? const Color(0xFFEF4444)
+                                    : (isLight
+                                        ? const Color(0xFFE2E8F0)
+                                        : const Color(0xFF1E2B40)),
+                                width: _ownerError != null ? 1.5 : 1.0,
                               ),
                               boxShadow: isLight ? AppTheme.cardShadow : null,
                             ),
                             child: TextField(
                               controller: _ownerNameController,
+                              onChanged: (val) {
+                                if (_ownerError != null) {
+                                  setState(() => _ownerError = null);
+                                }
+                              },
                               style: TextStyle(
                                 color: isLight
                                     ? const Color(0xFF0F172A)
@@ -1296,25 +1337,17 @@ class _AddRCScreenState extends State<AddRCScreen> {
                               ),
                             ),
                           ),
+                          if (_ownerError != null) _buildErrorText(_ownerError!),
 
                           const SizedBox(height: 16),
 
-                          // Field 3: Issue Date
-                          Text(
-                            'Issue Date',
-                            style: TextStyle(
-                              color: isLight
-                                  ? const Color(0xFF475569)
-                                  : const Color(0xFFCBD5E1),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
+                          // Field 3: Issue Date *
+                          _buildRequiredLabel('Issue Date ', isLight),
                           const SizedBox(height: 8),
                           GestureDetector(
                             onTap: () => _pickDate(
                               _issueDateController,
-                              DateTime.now(),
+                              _selectedIssueDate ?? DateTime.now(),
                             ),
                             child: Container(
                               height: 50,
@@ -1324,9 +1357,12 @@ class _AddRCScreenState extends State<AddRCScreen> {
                                     : const Color(0xFF101726),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: isLight
-                                      ? const Color(0xFFE2E8F0)
-                                      : const Color(0xFF1E2B40),
+                                  color: _issueError != null
+                                      ? const Color(0xFFEF4444)
+                                      : (isLight
+                                          ? const Color(0xFFE2E8F0)
+                                          : const Color(0xFF1E2B40)),
+                                  width: _issueError != null ? 1.5 : 1.0,
                                 ),
                                 boxShadow: isLight ? AppTheme.cardShadow : null,
                               ),
@@ -1358,26 +1394,32 @@ class _AddRCScreenState extends State<AddRCScreen> {
                               ),
                             ),
                           ),
+                          if (_issueError != null) _buildErrorText(_issueError!),
 
                           const SizedBox(height: 16),
 
-                          // Field 4: Expiry Date
-                          Text(
-                            'Expiry Date',
-                            style: TextStyle(
-                              color: isLight
-                                  ? const Color(0xFF475569)
-                                  : const Color(0xFFCBD5E1),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
+                          // Field 4: Expiry Date *
+                          _buildRequiredLabel('Expiry Date ', isLight),
                           const SizedBox(height: 8),
                           GestureDetector(
-                            onTap: () => _pickDate(
-                              _expiryDateController,
-                              DateTime.now().add(const Duration(days: 365)),
-                            ),
+                            onTap: () {
+                              final minExpiry = _selectedIssueDate != null
+                                  ? DateTime(
+                                      _selectedIssueDate!.year,
+                                      _selectedIssueDate!.month,
+                                      _selectedIssueDate!.day,
+                                    ).add(const Duration(days: 1))
+                                  : DateTime(2000);
+                              final defaultExpiry = _selectedExpiryDate ??
+                                  (_selectedIssueDate != null
+                                      ? _selectedIssueDate!.add(const Duration(days: 365))
+                                      : DateTime.now().add(const Duration(days: 365)));
+                              _pickDate(
+                                _expiryDateController,
+                                defaultExpiry,
+                                firstDate: minExpiry,
+                              );
+                            },
                             child: Container(
                               height: 50,
                               decoration: BoxDecoration(
@@ -1386,9 +1428,12 @@ class _AddRCScreenState extends State<AddRCScreen> {
                                     : const Color(0xFF101726),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: isLight
-                                      ? const Color(0xFFE2E8F0)
-                                      : const Color(0xFF1E2B40),
+                                  color: _expiryError != null
+                                      ? const Color(0xFFEF4444)
+                                      : (isLight
+                                          ? const Color(0xFFE2E8F0)
+                                          : const Color(0xFF1E2B40)),
+                                  width: _expiryError != null ? 1.5 : 1.0,
                                 ),
                                 boxShadow: isLight ? AppTheme.cardShadow : null,
                               ),
@@ -1420,6 +1465,7 @@ class _AddRCScreenState extends State<AddRCScreen> {
                               ),
                             ),
                           ),
+                          if (_expiryError != null) _buildErrorText(_expiryError!),
 
                           const SizedBox(height: 20),
 

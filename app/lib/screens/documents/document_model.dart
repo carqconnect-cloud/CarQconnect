@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../globals.dart';
+import '../../widgets/vehicle_dropdown_picker.dart';
 
 /// App design gradient linked to central AppTheme
 LinearGradient get kDocumentBackgroundGradient => AppTheme.bgGradient;
@@ -54,16 +55,40 @@ class VehicleDocument {
       }
     }
 
+    final rawExpiry = json['expiryDate'] != null
+        ? json['expiryDate'].toString().split('T')[0]
+        : '';
+    var resolvedStatus = parseStatus(json['status']);
+    if (rawExpiry.isNotEmpty) {
+      final parsedExpiry = DateTime.tryParse(rawExpiry);
+      if (parsedExpiry != null) {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        final expDay = DateTime(
+          parsedExpiry.year,
+          parsedExpiry.month,
+          parsedExpiry.day,
+        );
+        if (expDay.isBefore(today)) {
+          resolvedStatus = DocumentStatus.expired;
+        } else if (expDay.difference(today).inDays <= 30) {
+          resolvedStatus = DocumentStatus.expiringSoon;
+        } else if (resolvedStatus == DocumentStatus.expired) {
+          resolvedStatus = DocumentStatus.valid;
+        }
+      }
+    }
+
     return VehicleDocument(
       id: json['id'] ?? '',
       title: json['title'] ?? 'Document',
       subtitle: json['subtitle'] ?? '',
       docType: json['docType'] ?? 'unknown',
-      status: parseStatus(json['status']),
+      status: resolvedStatus,
       regNumber: json['regNumber'] ?? '',
       ownerName: json['ownerName'] ?? '',
       issueDate: json['issueDate'] != null ? json['issueDate'].toString().split('T')[0] : '',
-      expiryDate: json['expiryDate'] != null ? json['expiryDate'].toString().split('T')[0] : '',
+      expiryDate: rawExpiry,
       reminderEnabled: json['reminderEnabled'] ?? true,
       bankName: json['bankName'],
       frontImageUrl: json['frontImageUrl'],
@@ -201,84 +226,113 @@ class DashedRectPainter extends CustomPainter {
   }
 }
 
-/// Reusable vehicle header card matching all screens
-class VehicleSelectorCard extends StatelessWidget {
+/// Reusable vehicle header card with all-vehicles dropdown selector
+class VehicleSelectorCard extends StatefulWidget {
   final String? vehicleName;
   final String? vehicleNumber;
   final VoidCallback? onSwitch;
+  final void Function(String name, String regNumber)? onVehicleSelected;
 
   const VehicleSelectorCard({
     super.key,
     this.vehicleName,
     this.vehicleNumber,
     this.onSwitch,
+    this.onVehicleSelected,
   });
 
   @override
+  State<VehicleSelectorCard> createState() => _VehicleSelectorCardState();
+}
+
+class _VehicleSelectorCardState extends State<VehicleSelectorCard> {
+  final GlobalKey _cardKey = GlobalKey();
+
+  void _handleTap() {
+    if (widget.onSwitch != null) {
+      widget.onSwitch!();
+      return;
+    }
+    VehicleDropdownPicker.show(
+      context,
+      anchorKey: _cardKey,
+      currentName: widget.vehicleName,
+      currentReg: widget.vehicleNumber,
+      onSelected: (name, reg) {
+        if (mounted) setState(() {});
+        widget.onVehicleSelected?.call(name, reg);
+      },
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final displayName = (vehicleName != null && vehicleName!.isNotEmpty)
-        ? vehicleName!
+    final displayName = (widget.vehicleName != null && widget.vehicleName!.isNotEmpty)
+        ? widget.vehicleName!
         : (Globals.vehicleModel.isNotEmpty ? Globals.vehicleModel : 'No Vehicle Linked');
-    final displayReg = (vehicleNumber != null && vehicleNumber!.isNotEmpty)
-        ? vehicleNumber!
+    final displayReg = (widget.vehicleNumber != null && widget.vehicleNumber!.isNotEmpty)
+        ? widget.vehicleNumber!
         : (Globals.vehicleRegistration.isNotEmpty ? Globals.vehicleRegistration : '');
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppTheme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.cardBorder),
-        boxShadow: AppTheme.isLight ? AppTheme.cardShadow : null,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: AppTheme.isLight ? const Color(0xFFF1F5F9) : const Color(0xFF162030),
-              borderRadius: BorderRadius.circular(12),
+    return InkWell(
+      key: _cardKey,
+      onTap: _handleTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppTheme.cardBg,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppTheme.cardBorder),
+          boxShadow: AppTheme.isLight ? AppTheme.cardShadow : null,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppTheme.isLight ? const Color(0xFFF1F5F9) : const Color(0xFF162030),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                VehicleDropdownPicker.isTwoWheeler(displayName)
+                    ? Icons.two_wheeler_rounded
+                    : Icons.directions_car_rounded,
+                color: AppTheme.isLight ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                size: 24,
+              ),
             ),
-            child: Icon(
-              Icons.directions_car_rounded,
-              color: AppTheme.isLight ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  displayName,
-                  style: TextStyle(
-                    color: AppTheme.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.1,
-                  ),
-                ),
-                if (displayReg.isNotEmpty) ...[
-                  const SizedBox(height: 2),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Text(
-                    displayReg,
+                    displayName,
                     style: TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                      color: AppTheme.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.1,
                     ),
                   ),
+                  if (displayReg.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      displayReg,
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          InkWell(
-            onTap: onSwitch,
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
+            Container(
               width: 36,
               height: 36,
               decoration: BoxDecoration(
@@ -286,13 +340,13 @@ class VehicleSelectorCard extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                Icons.swap_horiz_rounded,
+                Icons.keyboard_arrow_down_rounded,
                 color: AppTheme.textSecondary,
-                size: 20,
+                size: 22,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -11,6 +11,8 @@ import {
   renderEmpty,
   renderSkeletonTable,
   openDrawer,
+  openModal,
+  closeModal,
   tableState,
   registerTable,
   refreshTable,
@@ -117,6 +119,9 @@ export function vehicleReminderBadge(v: any) {
 /* =========================================================================
    DRAWER
 ========================================================================= */
+let _activeDrawerDocs = new Map<string, any>();
+let _activeDrawerQr: any = null;
+
 export async function openVehicleDrawer(id: string) {
   const head = `<div class="drawer-head"><div><h3 class="mono">Vehicle Details</h3><div class="muted" style="font-size:12.5px;margin-top:2px;">Loading data…</div></div>
   <div class="drawer-head-actions"><button class="btn-icon" data-action="close-drawer">${ic('x')}</button></div></div>`;
@@ -126,6 +131,69 @@ export async function openVehicleDrawer(id: string) {
     const v: any = await apiClient.get(`/admin/vehicles/${id}`);
     const displayReg = v.reg || v.regNumber || '—';
     const displayModel = v.model || v.name || 'Vehicle';
+
+    let docs: any[] = Array.isArray(v.documents) ? [...v.documents] : [];
+    let userDocs: any[] = Array.isArray(v.userDocuments) ? [...v.userDocuments] : [];
+    let reminders: any[] = Array.isArray(v.reminders) ? [...v.reminders] : [];
+
+    if (docs.length === 0 && userDocs.length === 0 && (v.ownerEmail || v.ownerId)) {
+      try {
+        const uRes: any = await apiClient.get('/admin/users', {
+          search: v.ownerEmail || v.ownerId,
+          limit: 5,
+        });
+        const uItems = Array.isArray(uRes) ? uRes : uRes?.items || uRes?.data || [];
+        const matchedUser = uItems.find(
+          (u: any) =>
+            (v.ownerId && u.id === v.ownerId) ||
+            (v.ownerEmail && u.email && u.email.toLowerCase() === v.ownerEmail.toLowerCase()),
+        );
+        if (matchedUser) {
+          const norm = (s: any) => String(s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+          const vRegs = new Set([norm(v.reg), norm(v.regNumber)].filter(Boolean));
+          const fallbackDocs: any[] = Array.isArray(matchedUser.documents) ? matchedUser.documents : [];
+          for (const d of fallbackDocs) {
+            const dReg = norm(d.regNumber || d.documentNumber);
+            if (d.vehicleId === v.id || (!d.vehicleId && dReg && vRegs.has(dReg))) {
+              docs.push(d);
+            } else if (!d.vehicleId) {
+              userDocs.push(d);
+            }
+          }
+          if (reminders.length === 0 && Array.isArray(matchedUser.reminders)) {
+            reminders = matchedUser.reminders;
+          }
+        }
+      } catch {
+        // Ignore fallback lookup failure
+      }
+    }
+
+    const docExpiries = [
+      ...docs.map((d: any) => (d.expiryDate ? new Date(d.expiryDate).getTime() : null)),
+      v.docExpiry ? new Date(v.docExpiry).getTime() : null,
+    ].filter((t): t is number => t !== null && !isNaN(t));
+    const effectiveDocExpiry = docExpiries.length > 0 ? new Date(Math.min(...docExpiries)).toISOString() : v.docExpiry;
+    const vWithExpiry = { ...v, docExpiry: effectiveDocExpiry };
+
+    _activeDrawerDocs = new Map<string, any>();
+    [...docs, ...userDocs].forEach((d: any, idx: number) => {
+      const key = String(d.id || `doc_${idx}`);
+      _activeDrawerDocs.set(key, d);
+    });
+    const qrCodeValForModal = v.qrCode?.code || v.qrTag?.tagId || v.links?.qr?.code || (v.qrLinked ? 'Linked' : null);
+    const qrActiveForModal = v.qrTag ? v.qrTag.isActive : (v.qrCode ? v.qrCode.status === 'active' : v.qrLinked);
+    _activeDrawerQr = qrCodeValForModal
+      ? {
+          code: qrCodeValForModal,
+          active: qrActiveForModal,
+          vehicleReg: displayReg,
+          vehicleModel: displayModel,
+          ownerName: v.ownerName,
+          callOwner: v.links?.qr?.callOwner ?? v.qrTag?.callOwner ?? false,
+          sendMessage: v.links?.qr?.sendMessage ?? v.qrTag?.sendMessage ?? false,
+        }
+      : null;
     const liveHead = `<div class="drawer-head"><div><h3 class="mono">${escapeHtml(displayReg)}</h3><div class="muted" style="font-size:12.5px;margin-top:2px;">${escapeHtml(displayModel)} · Owner: ${escapeHtml(v.ownerName)}</div></div>
     <div class="drawer-head-actions"><button class="btn-icon" data-action="close-drawer">${ic('x')}</button></div></div>`;
     const tabs = [
@@ -150,20 +218,77 @@ export async function openVehicleDrawer(id: string) {
       if (tab === 'links') {
         const qrCodeVal = v.qrCode?.code || v.qrTag?.tagId || v.links?.qr?.code || (v.qrLinked ? 'Linked' : null);
         const qrActive = v.qrTag ? v.qrTag.isActive : (v.qrCode ? v.qrCode.status === 'active' : v.qrLinked);
-        return `<div class="drawer-section"><h5>QR code</h5>${qrCodeVal ? `<div class="list-simple-row" style="display:flex;align-items:center;justify-content:space-between;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px;"><div><div style="font-weight:600;font-size:14px;color:var(--text);font-family:IBM Plex Mono, monospace;">${escapeHtml(qrCodeVal)}</div><div class="muted" style="font-size:12px;margin-top:2px;">Smart QR Tag · Emergency Safety Sticker</div></div>${statusBadge(qrActive ? 'active' : 'suspended')}</div>${v.links?.qr?.callOwner ? '<div class="muted" style="font-size:11.5px;margin-top:6px;">✓ Call Owner enabled &nbsp;·&nbsp; ✓ Emergency SMS alert enabled</div>' : ''}` : renderEmpty('No QR linked', 'Activate a QR sticker from the QR module or mobile app to link it here.', 'qrcode')}</div>
+        return `<div class="drawer-section"><h5>QR code</h5>${qrCodeVal ? `<div class="list-simple-row" data-action="open-vehicle-qr" style="display:flex;align-items:center;justify-content:space-between;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px;cursor:pointer;"><div><div style="font-weight:600;font-size:14px;color:var(--text);font-family:IBM Plex Mono, monospace;">${escapeHtml(qrCodeVal)}</div><div class="muted" style="font-size:12px;margin-top:2px;">Smart QR Tag · Click to view QR</div></div><div style="display:flex;align-items:center;gap:8px;">${statusBadge(qrActive ? 'active' : 'suspended')}</div></div>${v.links?.qr?.callOwner ? '<div class="muted" style="font-size:11.5px;margin-top:6px;">✓ Call Owner enabled &nbsp;·&nbsp; ✓ Emergency SMS alert enabled</div>' : ''}` : renderEmpty('No QR linked', 'Activate a QR sticker from the QR module or mobile app to link it here.', 'qrcode')}</div>
         <div class="drawer-section" style="margin-top:16px;"><h5>GPS device</h5>${v.gpsLinked || v.gpsDevice || v.links?.gps?.linked ? `<div class="list-simple-row"><span class="mono">${v.gpsDevice?.imei || v.links?.gps?.imei || 'Linked'}</span>${statusBadge('active')}</div>` : renderEmpty('No GPS device linked', 'Assign a GPS device from the GPS module to link it here.', 'satellite')}</div>`;
       }
       if (tab === 'docs') {
-        const docs = v.documents || [];
-        const reminders = v.reminders || [];
-        return `<div class="kv-grid"><div class="kv"><span class="k">RC / insurance expiry</span><span class="v">${fmtDocExpiry(v.docExpiry)}</span></div>
-        <div class="kv"><span class="k">Reminder status</span><span class="v">${vehicleReminderBadge(v)}</span></div></div>
-        <div class="drawer-section" style="margin-top:18px;"><h5>Registered documents (${docs.length})</h5>${docs.length ? `<div class="list-simple" style="display:flex;flex-direction:column;gap:8px;">${docs.map((d: any) => `<div class="list-simple-row" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;"><div><div style="font-weight:600;font-size:13px;color:var(--text);">${escapeHtml(d.title || d.type || 'Document')}</div><div class="muted mono" style="font-size:11.5px;">${escapeHtml(d.documentNumber || '—')}</div></div><div style="text-align:right;"><div style="font-size:12px;color:var(--text-sub);">${fmtDocExpiry(d.expiryDate)}</div>${d.frontImageUrl ? `<a href="${d.frontImageUrl}" target="_blank" style="font-size:11px;color:var(--primary);text-decoration:none;">View Image</a>` : ''}</div></div>`).join('')}</div>` : '<p class="muted" style="font-size:12.5px;">No uploaded documents.</p>'}</div>
+        const renderDocRow = (d: any, idx: number) => {
+          const docKey = String(d.id || `doc_${idx}`);
+          const docNum = d.documentNumber || d.regNumber || '—';
+          const frontUrl = d.frontImageUrl || d.url;
+          const backUrl = d.backImageUrl;
+          return `<div class="list-simple-row" data-action="open-vehicle-doc" data-doc-key="${escapeHtml(docKey)}" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;cursor:pointer;"><div><div style="font-weight:600;font-size:13px;color:var(--text);">${escapeHtml(d.title || d.type || d.docType || 'Document')}</div><div class="muted mono" style="font-size:11.5px;">${escapeHtml(docNum)}</div></div><div style="text-align:right;"><div style="font-size:12px;color:var(--text-sub);">${fmtDocExpiry(d.expiryDate)}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:2px;">${frontUrl ? `<a href="${escapeHtml(frontUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size:11px;color:var(--primary);text-decoration:none;">View Image</a>` : ''}${backUrl ? `<a href="${escapeHtml(backUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size:11px;color:var(--primary);text-decoration:none;">Back Image</a>` : ''}<span style="font-size:11px;color:var(--primary);">Details →</span></div></div></div>`;
+        };
+        return `<div class="kv-grid"><div class="kv"><span class="k">RC / insurance expiry</span><span class="v">${fmtDocExpiry(effectiveDocExpiry)}</span></div>
+        <div class="kv"><span class="k">Reminder status</span><span class="v">${vehicleReminderBadge(vWithExpiry)}</span></div></div>
+        <div class="drawer-section" style="margin-top:18px;"><h5>Registered documents (${docs.length})</h5>${docs.length ? `<div class="list-simple" style="display:flex;flex-direction:column;gap:8px;">${docs.map((d: any, i: number) => renderDocRow(d, i)).join('')}</div>` : '<p class="muted" style="font-size:12.5px;">No uploaded documents.</p>'}</div>
+        ${userDocs.length ? `<div class="drawer-section" style="margin-top:18px;"><h5>User uploaded documents (${userDocs.length})</h5><div class="list-simple" style="display:flex;flex-direction:column;gap:8px;">${userDocs.map((d: any, i: number) => renderDocRow(d, docs.length + i)).join('')}</div></div>` : ''}
         ${reminders.length ? `<div class="drawer-section" style="margin-top:18px;"><h5>Active Reminders (${reminders.length})</h5><div class="list-simple" style="display:flex;flex-direction:column;gap:8px;">${reminders.map((r: any) => `<div class="list-simple-row" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;"><div><div style="font-weight:600;font-size:13px;color:var(--text);">${escapeHtml(r.title)}</div><div class="muted" style="font-size:11.5px;">${escapeHtml(r.description || r.type || 'Reminder')}</div></div><div style="font-size:12px;color:var(--text-sub);">${fmtDate(new Date(r.date).getTime())}</div></div>`).join('')}</div></div>` : ''}`;
       }
       if (tab === 'activity') {
-        const activities = v.activity || [];
-        return `<div class="timeline">${activities.length ? activities.map((a: any) => `<div class="tl-item"><div class="tl-dot"></div><div class="tl-body"><b>${escapeHtml(a.label || 'Vehicle Activity')}</b><p>By ${escapeHtml(a.actorName || v.ownerName)}</p><div class="tl-time">${fmtDate(new Date(a.createdAt).getTime())}</div></div></div>`).join('') : `<div class="tl-item"><div class="tl-dot"></div><div class="tl-body"><b>Vehicle registered</b><p>By ${escapeHtml(v.ownerName)}</p><div class="tl-time">${fmtDate(new Date(v.addedAt || v.createdAt).getTime())}</div></div></div>`}</div>`;
+        const rawActivities: any[] = Array.isArray(v.activity) ? [...v.activity] : [];
+        const existingIds = new Set(rawActivities.map((a) => a.id));
+
+        if (rawActivities.length <= 1) {
+          for (const d of [...docs, ...userDocs]) {
+            const docId = `tl_doc_${d.id}`;
+            if (!existingIds.has(docId)) {
+              existingIds.add(docId);
+              rawActivities.push({
+                id: docId,
+                category: 'Document',
+                label: `Document uploaded: ${d.title || d.type || d.docType || 'Document'}${d.regNumber || d.documentNumber ? ` · ${d.regNumber || d.documentNumber}` : ''}`,
+                details: d.expiryDate ? `Expiry: ${fmtDate(new Date(d.expiryDate).getTime())}` : `By ${v.ownerName}`,
+                actorName: v.ownerName,
+                createdAt: d.createdAt || v.addedAt || v.createdAt,
+              });
+            }
+          }
+          for (const r of reminders) {
+            const remId = `tl_rem_${r.id}`;
+            if (!existingIds.has(remId)) {
+              existingIds.add(remId);
+              rawActivities.push({
+                id: remId,
+                category: 'Reminder',
+                label: `Reminder: ${r.title}`,
+                details: r.description || r.type || 'Vehicle reminder',
+                actorName: v.ownerName,
+                createdAt: r.createdAt || r.date || v.addedAt || v.createdAt,
+              });
+            }
+          }
+          if (_activeDrawerQr && !rawActivities.some((a) => String(a.action || '').startsWith('qr.'))) {
+            rawActivities.push({
+              id: `tl_qr_${_activeDrawerQr.code}`,
+              category: 'QR',
+              label: `QR Tag linked: ${_activeDrawerQr.code}`,
+              details: `Status: ${_activeDrawerQr.active ? 'Active' : 'Suspended'}`,
+              actorName: v.ownerName,
+              createdAt: v.updatedAt || v.addedAt || v.createdAt,
+            });
+          }
+        }
+
+        rawActivities.sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        );
+
+        return `<div class="timeline">${rawActivities.length ? rawActivities.map((a: any) => {
+          const catBadge = a.category ? `<span class="badge badge-neutral" style="font-size:10px;padding:1px 6px;margin-right:6px;">${escapeHtml(a.category)}</span>` : '';
+          const subText = a.details ? `${escapeHtml(a.details)}` : `By ${escapeHtml(a.actorName || v.ownerName)}`;
+          return `<div class="tl-item"><div class="tl-dot"></div><div class="tl-body"><b>${catBadge}${escapeHtml(a.label || 'Vehicle Activity')}</b><p>${subText}</p><div class="tl-time">${fmtDate(new Date(a.createdAt).getTime())}</div></div></div>`;
+        }).join('') : `<div class="tl-item"><div class="tl-dot"></div><div class="tl-body"><b>Vehicle registered</b><p>By ${escapeHtml(v.ownerName)}</p><div class="tl-time">${fmtDate(new Date(v.addedAt || v.createdAt).getTime())}</div></div></div>`}</div>`;
       }
       return '';
     }
@@ -457,6 +582,94 @@ export function registerVehicleSection() {
     },
     'retry-vehicles': () => {
       syncVehicles().then(() => renderVehicleView()).catch(() => renderVehicleView());
+    },
+    'open-vehicle-qr': () => {
+      if (!_activeDrawerQr) return;
+      const qr = _activeDrawerQr;
+      const scanUrl = `https://car-qconnect.vercel.app/scan/${encodeURIComponent(qr.code)}`;
+      const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(scanUrl)}`;
+      openModal({
+        title: `User QR Tag — ${qr.code}`,
+        submitLabel: 'Close',
+        onSubmit: () => closeModal(),
+        body: `
+          <div style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:8px 0;">
+            <div style="background:#ffffff;padding:12px;border-radius:12px;border:1px solid var(--border);">
+              <img src="${qrImg}" alt="${escapeHtml(qr.code)}" style="width:200px;height:200px;display:block;" />
+            </div>
+            <div class="mono" style="font-weight:700;font-size:16px;color:var(--text-bright);">${escapeHtml(qr.code)}</div>
+            <div class="kv-grid" style="width:100%;">
+              <div class="kv"><span class="k">Vehicle</span><span class="v">${escapeHtml(qr.vehicleReg)} (${escapeHtml(qr.vehicleModel)})</span></div>
+              <div class="kv"><span class="k">Owner</span><span class="v">${escapeHtml(qr.ownerName)}</span></div>
+              <div class="kv"><span class="k">Status</span><span class="v">${statusBadge(qr.active ? 'active' : 'suspended')}</span></div>
+              <div class="kv"><span class="k">Alerts</span><span class="v">${qr.callOwner ? 'Call Owner Enabled' : 'Standard'}</span></div>
+            </div>
+          </div>
+        `,
+      });
+    },
+    'open-vehicle-doc': (el: HTMLElement) => {
+      const key = el.dataset.docKey;
+      const doc = key ? _activeDrawerDocs.get(key) : null;
+      if (!doc) return;
+      const apiOrigin = (
+        process.env.NEXT_PUBLIC_API_URL || 'https://carqconnect-backend.onrender.com/api/v1'
+      ).replace(/\/api\/v1\/?$/, '');
+      const resolveUrl = (u: any) => {
+        if (!u || typeof u !== 'string') return null;
+        const s = u.trim();
+        if (!s) return null;
+        if (s.startsWith('http://') || s.startsWith('https://') || s.startsWith('data:')) return s;
+        return `${apiOrigin}${s.startsWith('/') ? '' : '/'}${s}`;
+      };
+      const frontUrl = resolveUrl(doc.frontImageUrl || doc.url);
+      const backUrl = resolveUrl(doc.backImageUrl);
+      const title = doc.title || doc.type || doc.docType || 'Document';
+      const docNum = doc.documentNumber || doc.regNumber || '—';
+      const statusText = doc.status || 'Valid';
+      const isExpired =
+        String(statusText).toLowerCase() === 'expired' ||
+        (doc.expiryDate && new Date(doc.expiryDate).getTime() < Date.now());
+      const badgeCls = isExpired ? 'badge-danger' : 'badge-success';
+
+      openModal({
+        title: `${title} — Full Document`,
+        submitLabel: 'Close',
+        onSubmit: () => closeModal(),
+        body: `
+          <div style="display:flex;flex-direction:column;gap:16px;max-height:70vh;overflow-y:auto;padding-right:4px;">
+            <div style="padding:14px 16px;border-radius:12px;background:linear-gradient(135deg, rgba(16,23,38,0.95), rgba(15,23,42,0.95));border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.7px;color:var(--primary);font-weight:700;">CarQConnect Digital Document</div>
+                <div style="font-size:18px;font-weight:700;color:#fff;margin-top:2px;">${escapeHtml(title)}</div>
+                <div class="mono" style="font-size:13px;color:#cbd5e1;margin-top:4px;">${escapeHtml(docNum)}</div>
+              </div>
+              <span class="badge ${badgeCls}">${escapeHtml(isExpired ? 'Expired' : statusText)}</span>
+            </div>
+
+            <div class="kv-grid">
+              <div class="kv"><span class="k">Document Type</span><span class="v">${escapeHtml(doc.docType || doc.type || title)}</span></div>
+              <div class="kv"><span class="k">Registration No.</span><span class="v mono">${escapeHtml(docNum)}</span></div>
+              <div class="kv"><span class="k">Owner Name</span><span class="v">${escapeHtml(doc.ownerName || '—')}</span></div>
+              <div class="kv"><span class="k">Status</span><span class="v">${escapeHtml(statusText)}</span></div>
+              <div class="kv"><span class="k">Issue Date</span><span class="v">${fmtDocExpiry(doc.issueDate)}</span></div>
+              <div class="kv"><span class="k">Expiry Date</span><span class="v">${fmtDocExpiry(doc.expiryDate)}</span></div>
+              ${doc.bankName ? `<div class="kv"><span class="k">Bank / Issuer</span><span class="v">${escapeHtml(doc.bankName)}</span></div>` : ''}
+              ${doc.notes || doc.subtitle ? `<div class="kv"><span class="k">Notes</span><span class="v">${escapeHtml(doc.notes || doc.subtitle)}</span></div>` : ''}
+              ${doc.createdAt ? `<div class="kv"><span class="k">Uploaded On</span><span class="v">${fmtDocExpiry(doc.createdAt)}</span></div>` : ''}
+            </div>
+
+            ${
+              frontUrl || backUrl
+                ? `<div style="display:flex;flex-direction:column;gap:14px;">
+                    ${frontUrl ? `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span class="muted" style="font-size:12px;font-weight:600;">Front Image</span><a href="${escapeHtml(frontUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--primary);text-decoration:none;">Open full image ↗</a></div><img src="${escapeHtml(frontUrl)}" alt="Front Image" style="width:100%;max-height:320px;object-fit:contain;border-radius:10px;border:1px solid var(--border);background:#0b1220;display:block;" /></div>` : ''}
+                    ${backUrl ? `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span class="muted" style="font-size:12px;font-weight:600;">Back Image</span><a href="${escapeHtml(backUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--primary);text-decoration:none;">Open full image ↗</a></div><img src="${escapeHtml(backUrl)}" alt="Back Image" style="width:100%;max-height:320px;object-fit:contain;border-radius:10px;border:1px solid var(--border);background:#0b1220;display:block;" /></div>` : ''}
+                  </div>`
+                : '<p class="muted" style="font-size:13px;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;text-align:center;">No image uploaded for this document.</p>'
+            }
+          </div>
+        `,
+      });
     },
   });
 }

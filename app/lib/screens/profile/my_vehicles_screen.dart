@@ -17,6 +17,7 @@ import '../../theme/app_theme.dart';
 import '../../loading.dart';
 import '../../utils/app_icons.dart';
 import '../../widgets/animated_back_arrow.dart';
+import 'vehicle_details_screen.dart';
 
 class VehicleProfileItem {
   final String id;
@@ -976,14 +977,11 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen>
                   .map((v) => v.copyWith(isSelected: v.id == vehicle.id))
                   .toList();
             });
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('${vehicle.name} set as active vehicle'),
-                duration: const Duration(seconds: 2),
-                backgroundColor: isLight
-                    ? const Color(0xFF0F172A)
-                    : const Color(0xFF1E293B),
+            ScreenRefreshService.notifyRefreshed();
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => VehicleDetailsScreen(vehicle: vehicle),
               ),
             );
           },

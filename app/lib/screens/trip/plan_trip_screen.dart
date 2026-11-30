@@ -1838,9 +1838,7 @@ class _PlanTripScreenState extends State<PlanTripScreen> {
                             // Interactive Real Map
                             Positioned.fill(
                               child: InteractiveTripMap(
-                                key: ValueKey(
-                                  'planmap_${_fromLatLng.latitude}_${_effectiveEndLocation.latitude}_${_routePoints.length}_${_effectiveWaypoints.length}_${_isDoubleRoute}_$_showRouteBuilder',
-                                ),
+                                key: const ValueKey('planmap_preview'),
                                 startLocation: _fromLatLng,
                                 endLocation: _effectiveEndLocation,
                                 routePoints: _routePoints,

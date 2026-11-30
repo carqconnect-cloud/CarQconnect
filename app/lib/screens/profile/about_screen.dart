@@ -163,7 +163,7 @@ class _AboutScreenState extends State<AboutScreen> {
       context: context,
       applicationName: 'CarQConnect',
       applicationVersion: ApiConfig.appVersion,
-      applicationLegalese: '© 2026 CarQConnect Technologies Inc. All rights reserved.',
+      applicationLegalese: '© 2026 VortexCubes. All rights reserved.',
     );
   }
 

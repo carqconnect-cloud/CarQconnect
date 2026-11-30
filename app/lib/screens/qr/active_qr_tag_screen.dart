@@ -6,6 +6,7 @@ import '../store/order_confirmation.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'dart:async';
 
@@ -61,6 +62,7 @@ class _ActiveQrTagScreenState extends State<ActiveQrTagScreen>
   Razorpay? _razorpay;
   String _currentTagId = '';
   bool _isOrdering = false;
+  bool _hasOrderedPhysicalTag = false;
   bool _callOwner = false;
   bool _sendMessage = false;
   bool _bloodGroupVisibility = false;
@@ -88,6 +90,46 @@ class _ActiveQrTagScreenState extends State<ActiveQrTagScreen>
     _autoRefreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (mounted) _fetchTagDetails();
     });
+    _loadPhysicalOrderStatus();
+  }
+
+  String get _orderPrefKey {
+    final id = _currentTagId.isNotEmpty ? _currentTagId : widget.tagId;
+    return 'qr_physical_ordered_$id';
+  }
+
+  Future<void> _loadPhysicalOrderStatus() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getBool(_orderPrefKey);
+      if (saved != null) {
+        if (mounted) setState(() => _hasOrderedPhysicalTag = saved);
+        return;
+      }
+
+      final orders = await StoreService.getOrders();
+      final hasQrOrder = orders.any((o) {
+        if (o is! Map) return false;
+        final status = (o['status'] ?? '').toString().toUpperCase();
+        if (status == 'CANCELLED') return false;
+        final items = o['items'] as List?;
+        if (items != null) {
+          return items.any((it) {
+            final title = (it['productTitle'] ?? it['product']?['title'] ?? '').toString().toLowerCase();
+            final cat = (it['category'] ?? it['product']?['category'] ?? '').toString().toLowerCase();
+            return title.contains('qr') || cat.contains('qr');
+          });
+        }
+        return false;
+      });
+
+      if (hasQrOrder) {
+        await prefs.setBool(_orderPrefKey, true);
+        if (mounted) setState(() => _hasOrderedPhysicalTag = true);
+      }
+    } catch (e) {
+      debugPrint('Error checking physical order status: $e');
+    }
   }
 
   @override
@@ -255,7 +297,10 @@ class _ActiveQrTagScreenState extends State<ActiveQrTagScreen>
 
       final orderId = '#${order['id'].toString().substring(0, 8).toUpperCase()}';
 
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_orderPrefKey, true);
       if (mounted) {
+        setState(() => _hasOrderedPhysicalTag = true);
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -324,7 +369,14 @@ class _ActiveQrTagScreenState extends State<ActiveQrTagScreen>
       ),
     );
 
-    if (updated == true || mounted) {
+    if (updated == true) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_orderPrefKey, false);
+      if (mounted) {
+        setState(() => _hasOrderedPhysicalTag = false);
+      }
+      _fetchTagDetails();
+    } else if (mounted) {
       _fetchTagDetails();
       setState(() {});
     }
@@ -681,23 +733,7 @@ class _ActiveQrTagScreenState extends State<ActiveQrTagScreen>
                             ),
                           ),
                         ),
-                        IconButton(
-                          icon: Icon(
-                            Icons.swap_horiz_rounded,
-                            color: AppTheme.textPrimary,
-                            size: 24,
-                          ),
-                          tooltip: 'Switch Vehicle',
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    const SelectVehicleScreen(),
-                              ),
-                            ).then((_) => _fetchTagDetails());
-                          },
-                        ),
+                        const SizedBox(width: 48),
                       ],
                     ),
                   ),
@@ -950,7 +986,9 @@ class _ActiveQrTagScreenState extends State<ActiveQrTagScreen>
                                           ),
                                           const SizedBox(width: 8),
                                           Text(
-                                            'Order Physical Tag',
+                                            _hasOrderedPhysicalTag
+                                                ? 'Reorder Physical Tag'
+                                                : 'Order Physical Tag',
                                             style: TextStyle(
                                               color: isLight
                                                   ? Colors.white

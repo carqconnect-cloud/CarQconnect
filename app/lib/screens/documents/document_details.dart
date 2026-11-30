@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import '../../utils/share_helper.dart';
 import '../../utils/gallery_saver.dart';
 import 'document_model.dart';
@@ -649,10 +650,32 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 backgroundColor: const Color(0xFF10B981),
-                content: Text(saved ? 'Document saved to Gallery successfully!' : 'Document downloaded successfully!'),
+                content: Text(
+                  saved ? 'Document saved to Gallery successfully!' : 'Document downloaded successfully!',
+                  style: const TextStyle(color: Colors.white),
+                ),
               ),
             );
           }
+          return;
+        }
+      }
+
+      // Fallback: render a clean PNG summary card when no image URL is attached
+      final fallbackBytes = await _renderDocumentCardPng(doc);
+      if (fallbackBytes != null) {
+        final filename = '${doc.title.replaceAll(' ', '_')}_${doc.regNumber.replaceAll(' ', '')}.png';
+        final saved = await GallerySaver.saveImage(fallbackBytes, filename: filename);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: const Color(0xFF10B981),
+              content: Text(
+                saved ? 'Document card saved to Gallery!' : 'Document card downloaded!',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          );
           return;
         }
       }
@@ -661,13 +684,61 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: isLight ? const Color(0xFF0F172A) : const Color(0xFF101726),
-            content: const Text('No downloadable image attached to this document.'),
+            content: const Text('Could not download document.'),
           ),
         );
       }
     } catch (e) {
       debugPrint('Download document error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: Colors.redAccent,
+            content: Text('Failed to download document. Please try again.'),
+          ),
+        );
+      }
     }
+  }
+
+  Future<Uint8List?> _renderDocumentCardPng(VehicleDocument doc) async {
+    const double width = 800;
+    const double height = 500;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, width, height));
+
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, width, height),
+      Paint()..color = const Color(0xFF0A1426),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(28, 28, width - 56, height - 56),
+        const Radius.circular(24),
+      ),
+      Paint()..color = const Color(0xFF101C32),
+    );
+
+    void drawText(String text, double x, double y, double size, Color color, {FontWeight weight = FontWeight.w500}) {
+      final pb = ui.ParagraphBuilder(ui.ParagraphStyle(fontSize: size, fontWeight: weight))
+        ..pushStyle(ui.TextStyle(color: color, fontSize: size, fontWeight: weight))
+        ..addText(text);
+      final p = pb.build()..layout(const ui.ParagraphConstraints(width: width - 120));
+      canvas.drawParagraph(p, Offset(x, y));
+    }
+
+    drawText('CARQCONNECT VEHICLE DOCUMENT', 60, 62, 18, const Color(0xFF00C2FF), weight: FontWeight.bold);
+    drawText(doc.title, 60, 104, 30, Colors.white, weight: FontWeight.bold);
+    drawText('Registration No: ${doc.regNumber.isNotEmpty ? doc.regNumber : "—"}', 60, 174, 22, const Color(0xFFE2E8F0));
+    drawText('Owner Name: ${doc.ownerName.isNotEmpty ? doc.ownerName : "—"}', 60, 220, 22, const Color(0xFFE2E8F0));
+    drawText('Issue Date: ${doc.issueDate.isNotEmpty ? doc.issueDate : "—"}', 60, 266, 22, const Color(0xFF94A3B8));
+    drawText('Valid Till: ${doc.expiryDate.isNotEmpty ? doc.expiryDate : "—"}', 60, 312, 22, const Color(0xFF94A3B8));
+    drawText('Status: ${doc.statusText}', 60, 376, 24, const Color(0xFF10B981), weight: FontWeight.bold);
+
+    final picture = recorder.endRecording();
+    final img = await picture.toImage(width.toInt(), height.toInt());
+    final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+    return byteData?.buffer.asUint8List();
   }
 
   void _deleteDocument(VehicleDocument doc) async {

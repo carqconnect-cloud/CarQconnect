@@ -511,28 +511,6 @@ class _MapplsNativeMapState extends State<MapplsNativeMap> {
     } catch (_) {}
 
     // 2. Draw Route Polyline
-    final cleanRoute = widget.routePoints
-        .where((p) => p.latitude != 0.0 && p.longitude != 0.0)
-        .map((p) => mappls.LatLng(p.latitude, p.longitude))
-        .toList();
-
-    if (cleanRoute.length >= 2) {
-      try {
-        _routeLine = await _controller!.addLine(
-          mappls.LineOptions(
-            geometry: cleanRoute,
-            lineColor: widget.isNavigationMode ? "#00E676" : "#0066FF",
-            lineWidth: 6.0,
-            lineOpacity: 0.95,
-            lineJoin: "round",
-          ),
-        );
-      } catch (e) {
-        debugPrint('[MapplsNativeMap] addLine error: $e');
-      }
-    }
-
-    // 3. Draw Start & End Markers with clear labels
     final bool hasValidStart = widget.startLocation != null &&
         widget.startLocation!.latitude != 0.0 &&
         widget.startLocation!.longitude != 0.0;
@@ -546,6 +524,45 @@ class _MapplsNativeMapState extends State<MapplsNativeMap> {
     final effectiveEnd = hasValidEnd
         ? widget.endLocation
         : (widget.routePoints.isNotEmpty ? widget.routePoints.last : null);
+
+    final cleanRoute = widget.routePoints
+        .where((p) => p.latitude != 0.0 && p.longitude != 0.0)
+        .map((p) => mappls.LatLng(p.latitude, p.longitude))
+        .toList();
+
+    final List<mappls.LatLng> lineGeometry = cleanRoute.length >= 2
+        ? cleanRoute
+        : (!widget.isNavigationMode &&
+                effectiveStart != null &&
+                effectiveEnd != null &&
+                effectiveStart.latitude != 0.0 &&
+                effectiveEnd.latitude != 0.0)
+            ? [
+                mappls.LatLng(effectiveStart.latitude, effectiveStart.longitude),
+                ...widget.stopLocations
+                    .where((s) => s.latitude != 0.0 && s.longitude != 0.0)
+                    .map((s) => mappls.LatLng(s.latitude, s.longitude)),
+                mappls.LatLng(effectiveEnd.latitude, effectiveEnd.longitude),
+              ]
+            : <mappls.LatLng>[];
+
+    if (lineGeometry.length >= 2) {
+      try {
+        _routeLine = await _controller!.addLine(
+          mappls.LineOptions(
+            geometry: lineGeometry,
+            lineColor: widget.isNavigationMode ? "#00E676" : "#0066FF",
+            lineWidth: 6.0,
+            lineOpacity: 0.95,
+            lineJoin: "round",
+          ),
+        );
+      } catch (e) {
+        debugPrint('[MapplsNativeMap] addLine error: $e');
+      }
+    }
+
+    // 3. Draw Start & End Markers with clear labels
 
     if (!widget.isNavigationMode && effectiveStart != null && effectiveStart.latitude != 0.0) {
       try {
@@ -719,6 +736,9 @@ class _MapplsNativeMapState extends State<MapplsNativeMap> {
                     _navIntro.attach(controller);
                   }
                   widget.onMapCreated?.call(controller);
+                  if (_styleLoaded) {
+                    _syncLayers();
+                  }
                 },
                 onMapError: (code, message) {
                   debugPrint('[MapplsNativeMap] Map error ($code): $message');

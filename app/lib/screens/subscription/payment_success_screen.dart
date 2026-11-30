@@ -1,7 +1,10 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/gallery_saver.dart';
+import '../../utils/share_helper.dart';
 import '../../widgets/payment_success_animation.dart';
 import '../bottom_navigation_screen.dart';
 import '../../widgets/animated_back_arrow.dart';
@@ -180,18 +183,12 @@ class PlanPurchaseSuccessScreen extends StatelessWidget {
                                     icon: Icons.share_outlined,
                                     label: 'Share',
                                     isLight: isLight,
-                                    onTap: () {
-                                      Clipboard.setData(
-                                        ClipboardData(
-                                          text:
-                                              'Payment Successful for $noteText.\nTransaction ID: $displayTransactionId\nTotal Amount: ${currencyFormatter.format(totalPrice)}',
-                                        ),
-                                      );
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Transaction details copied to clipboard!'),
-                                          duration: Duration(seconds: 2),
-                                        ),
+                                    onTap: () async {
+                                      await ShareHelper.shareText(
+                                        text:
+                                            'Payment Successful for $noteText.\nTransaction ID: $displayTransactionId\nTotal Amount: ${currencyFormatter.format(totalPrice)}\n\nShared via CarQConnect',
+                                        subject: 'CarQConnect Payment Receipt ($displayTransactionId)',
+                                        title: 'Share Receipt',
                                       );
                                     },
                                   ),
@@ -199,21 +196,16 @@ class PlanPurchaseSuccessScreen extends StatelessWidget {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: _buildSecondaryActionButton(
-                                    icon: Icons.receipt_long_outlined,
-                                    label: 'Receipt',
+                                    icon: Icons.download_rounded,
+                                    label: 'Download',
                                     isLight: isLight,
-                                    onTap: () {
-                                      Clipboard.setData(
-                                        ClipboardData(
-                                          text:
-                                              'CARQCONNECT OFFICIAL RECEIPT\nPlan: $noteText\nTransaction ID: $displayTransactionId\nTotal Amount: ${currencyFormatter.format(totalPrice)}\nStatus: Successful',
-                                        ),
-                                      );
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Receipt details copied to clipboard!'),
-                                          duration: Duration(seconds: 2),
-                                        ),
+                                    onTap: () async {
+                                      await _downloadReceipt(
+                                        context,
+                                        noteText: noteText,
+                                        transactionId: displayTransactionId,
+                                        totalFormatted: currencyFormatter.format(totalPrice),
+                                        dateFormatted: DateFormat('dd MMM yyyy, hh:mm a').format(dateTime),
                                       );
                                     },
                                   ),
@@ -361,6 +353,94 @@ class PlanPurchaseSuccessScreen extends StatelessWidget {
     },
   );
 }
+
+  Future<void> _downloadReceipt(
+    BuildContext context, {
+    required String noteText,
+    required String transactionId,
+    required String totalFormatted,
+    required String dateFormatted,
+  }) async {
+    try {
+      const double width = 800;
+      const double height = 520;
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, width, height));
+
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, width, height),
+        Paint()..color = const Color(0xFF0A1426),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(28, 28, width - 56, height - 56),
+          const Radius.circular(24),
+        ),
+        Paint()
+          ..color = const Color(0xFF101C32)
+          ..style = PaintingStyle.fill,
+      );
+
+      void drawText(String text, double x, double y, double size, Color color, {FontWeight weight = FontWeight.w500}) {
+        final pb = ui.ParagraphBuilder(
+          ui.ParagraphStyle(fontSize: size, fontWeight: weight),
+        )
+          ..pushStyle(ui.TextStyle(color: color, fontSize: size, fontWeight: weight))
+          ..addText(text);
+        final p = pb.build()..layout(const ui.ParagraphConstraints(width: width - 120));
+        canvas.drawParagraph(p, Offset(x, y));
+      }
+
+      drawText('CARQCONNECT OFFICIAL RECEIPT', 60, 64, 20, const Color(0xFF00C2FF), weight: FontWeight.bold);
+      drawText('Payment Successful', 60, 108, 30, Colors.white, weight: FontWeight.bold);
+      drawText('Plan: $noteText', 60, 180, 22, const Color(0xFFE2E8F0));
+      drawText('Transaction ID: $transactionId', 60, 225, 22, const Color(0xFFE2E8F0));
+      drawText('Date: $dateFormatted', 60, 270, 22, const Color(0xFF94A3B8));
+      drawText('Total Paid: $totalFormatted', 60, 330, 28, const Color(0xFF10B981), weight: FontWeight.bold);
+      drawText('Status: Paid & Verified', 60, 400, 20, const Color(0xFF94A3B8));
+
+      final picture = recorder.endRecording();
+      final img = await picture.toImage(width.toInt(), height.toInt());
+      final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+
+      if (byteData != null) {
+        final bytes = byteData.buffer.asUint8List();
+        final cleanId = transactionId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
+        final saved = await GallerySaver.saveImage(
+          bytes,
+          filename: 'CarQConnect_Receipt_$cleanId.png',
+        );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: const Color(0xFF10B981),
+              content: Text(
+                saved ? 'Receipt saved to Gallery!' : 'Receipt downloaded!',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          );
+          return;
+        }
+      }
+    } catch (e) {
+      debugPrint('Download receipt error: $e');
+    }
+
+    await Clipboard.setData(
+      ClipboardData(
+        text: 'CARQCONNECT OFFICIAL RECEIPT\nPlan: $noteText\nTransaction ID: $transactionId\nTotal Amount: $totalFormatted\nStatus: Successful',
+      ),
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Receipt details copied to clipboard!'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
 
   Widget _buildSecondaryActionButton({
     required IconData icon,

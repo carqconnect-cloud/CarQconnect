@@ -1048,7 +1048,7 @@ class _SubscriptionPlanScreenState extends State<SubscriptionPlanScreen>
                   ),
                   const SizedBox(height: 18),
 
-                  // 3. Plan Toggle Pills: Free | Basic | Premium
+                  // 3. Plan Toggle Pills: Free | Basic | Premium (scrollable when 4+ plans)
                   Container(
                     margin: const EdgeInsets.symmetric(horizontal: 20),
                     padding: const EdgeInsets.all(3.5),
@@ -1064,45 +1064,31 @@ class _SubscriptionPlanScreenState extends State<SubscriptionPlanScreen>
                         width: 1.0,
                       ),
                     ),
-                    child: Row(
-                      children: List.generate(_planTabs.length, (index) {
-                        final isSelected = _selectedPlanIndex == index;
-                        return Expanded(
-                          child: GestureDetector(
-                            onTap: () => _onTabSelected(index),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 9.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? (isLight
-                                          ? const Color(0xFF0066FF)
-                                          : const Color(0xFF00C2FF))
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(24),
-                              ),
-                              child: Text(
-                                _planTabs[index],
-                                style: TextStyle(
-                                  color: isSelected
-                                      ? Colors.white
-                                      : (isLight
-                                            ? const Color(0xFF64748B)
-                                            : const Color(0xFF8E9BAE)),
-                                  fontSize: 13.5,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.w500,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
+                    child: _planTabs.length <= 3
+                        ? Row(
+                            children: List.generate(_planTabs.length, (index) {
+                              final isSelected = _selectedPlanIndex == index;
+                              return Expanded(
+                                child: _buildPlanTabPill(index, isSelected, isLight),
+                              );
+                            }),
+                          )
+                        : SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            physics: const BouncingScrollPhysics(),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: List.generate(_planTabs.length, (index) {
+                                final isSelected = _selectedPlanIndex == index;
+                                return _buildPlanTabPill(
+                                  index,
+                                  isSelected,
+                                  isLight,
+                                  horizontalPadding: 16,
+                                );
+                              }),
                             ),
                           ),
-                        );
-                      }),
-                    ),
                   ),
                   const SizedBox(height: 16),
 
@@ -1126,6 +1112,44 @@ class _SubscriptionPlanScreenState extends State<SubscriptionPlanScreen>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildPlanTabPill(
+    int index,
+    bool isSelected,
+    bool isLight, {
+    double horizontalPadding = 8,
+  }) {
+    return GestureDetector(
+      onTap: () => _onTabSelected(index),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: EdgeInsets.symmetric(
+          horizontal: horizontalPadding,
+          vertical: 9.5,
+        ),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? (isLight ? const Color(0xFF0066FF) : const Color(0xFF00C2FF))
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Text(
+          _planTabs[index],
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: isSelected
+                ? Colors.white
+                : (isLight ? const Color(0xFF64748B) : const Color(0xFF8E9BAE)),
+            fontSize: 13.5,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ),
     );
   }
 
@@ -1172,7 +1196,10 @@ class _SubscriptionPlanScreenState extends State<SubscriptionPlanScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
                                 name,
@@ -1185,9 +1212,9 @@ class _SubscriptionPlanScreenState extends State<SubscriptionPlanScreen>
                                   letterSpacing: -0.2,
                                 ),
                               ),
-                              if (badge != null) ...[
-                                const SizedBox(width: 8),
+                              if (badge != null && badge.trim().isNotEmpty)
                                 Container(
+                                  constraints: const BoxConstraints(maxWidth: 160),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
                                     vertical: 3,
@@ -1206,6 +1233,8 @@ class _SubscriptionPlanScreenState extends State<SubscriptionPlanScreen>
                                   ),
                                   child: Text(
                                     badge,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: isLight
                                           ? const Color(0xFF0066FF)
@@ -1216,7 +1245,6 @@ class _SubscriptionPlanScreenState extends State<SubscriptionPlanScreen>
                                     ),
                                   ),
                                 ),
-                              ],
                             ],
                           ),
                           const SizedBox(height: 6),

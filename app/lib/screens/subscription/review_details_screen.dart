@@ -220,6 +220,9 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
   }
 
   void _handlePaymentSuccess(PaymentSuccessResponse response) async {
+    if (mounted) {
+      setState(() => _isProcessing = true);
+    }
     await _handleSuccessfulUpgrade(
       paymentId: response.paymentId ?? '#${400000000 + Random().nextInt(999999)}',
       orderId: response.orderId,
@@ -228,6 +231,9 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
+    if (mounted) {
+      setState(() => _isProcessing = false);
+    }
     if (!mounted) return;
     Navigator.push(
       context,
@@ -244,6 +250,9 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
   }
 
   void _handleExternalWallet(ExternalWalletResponse response) {
+    if (mounted) {
+      setState(() => _isProcessing = false);
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('External Wallet: ${response.walletName}')),
@@ -379,9 +388,13 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
       builder: (context, isLight, _) {
         final dividerColor = isLight ? const Color(0xFFE2E8F0) : const Color(0xFF1E2D4A);
 
-        return Scaffold(
-          backgroundColor: isLight ? AppTheme.scaffoldBg : const Color(0xFF060B14),
-          body: Container(
+        return PopScope(
+          canPop: !_isProcessing,
+          child: Scaffold(
+            backgroundColor: isLight ? AppTheme.scaffoldBg : const Color(0xFF060B14),
+            body: Stack(
+              children: [
+                Container(
             decoration: BoxDecoration(
               color: isLight ? AppTheme.scaffoldBg : const Color(0xFF060B14),
               gradient: isLight
@@ -799,6 +812,66 @@ class _ReviewDetailsScreenState extends State<ReviewDetailsScreen> {
                   ),
                 ],
               ),
+            ),
+          ),
+                if (_isProcessing)
+                  Positioned.fill(
+                    child: AbsorbPointer(
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        child: Center(
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 32),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 22,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isLight
+                                  ? Colors.white
+                                  : const Color(0xFF0F1A2E),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: isLight
+                                    ? const Color(0xFFE2E8F0)
+                                    : const Color(0xFF1E2D4A),
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const AppLoadingSpinner(size: 34),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'Completing your payment...',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: isLight
+                                        ? const Color(0xFF0F172A)
+                                        : Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Please wait while we verify and activate your plan.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: isLight
+                                        ? const Color(0xFF64748B)
+                                        : const Color(0xFF94A3B8),
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         );

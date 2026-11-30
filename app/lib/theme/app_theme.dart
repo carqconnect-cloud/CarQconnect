@@ -218,6 +218,13 @@ class AppTheme {
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
           elevation: 0,
         ),
+        snackBarTheme: const SnackBarThemeData(
+          backgroundColor: Color(0xFF0F172A),
+          contentTextStyle: TextStyle(
+            color: Colors.white,
+            fontFamily: 'Inter',
+          ),
+        ),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.all(Colors.white),
           trackColor: WidgetStateProperty.resolveWith((states) {
@@ -267,6 +274,13 @@ class AppTheme {
         ),
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
           elevation: 0,
+        ),
+        snackBarTheme: const SnackBarThemeData(
+          backgroundColor: Color(0xFF1E293B),
+          contentTextStyle: TextStyle(
+            color: Colors.white,
+            fontFamily: 'Inter',
+          ),
         ),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.all(Colors.white),

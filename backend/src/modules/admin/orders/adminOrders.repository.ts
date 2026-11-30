@@ -1,5 +1,6 @@
 import { StoreOrderStatus, Prisma } from '@prisma/client';
 import { prisma } from '../../../config/database';
+import { getRazorpay } from '../../../config/razorpay';
 import type { ListOrdersQueryInput } from './adminOrders.schema';
 
 export interface FormattedStoreOrderItem {
@@ -99,7 +100,7 @@ export function formatStoreOrder(o: any): FormattedStoreOrder {
     customerId: o.userId,
     customerName,
     customerEmail: o.user?.email || '',
-    customerPhone: o.user?.phone || null,
+    customerPhone: o.user?.phone || o._fallbackPhone || null,
     shippingAddress: o.address
       ? {
           id: o.address.id,
@@ -174,6 +175,30 @@ export const adminOrdersRepository = {
       prisma.storeOrder.count({ where }),
     ]);
 
+    const missingPhoneOrders = rawOrders.filter((o: any) => !o.user?.phone);
+    if (missingPhoneOrders.length > 0) {
+      const userIds = Array.from(new Set(missingPhoneOrders.map((o: any) => o.userId).filter(Boolean)));
+      const emails = Array.from(new Set(missingPhoneOrders.map((o: any) => o.user?.email).filter(Boolean)));
+      const customers = await prisma.customer.findMany({
+        where: {
+          OR: [
+            ...(userIds.length ? [{ id: { in: userIds } }] : []),
+            ...(emails.length ? [{ email: { in: emails } }] : []),
+          ],
+          phone: { not: null },
+        },
+        select: { id: true, email: true, phone: true },
+      });
+      const phoneById = new Map(customers.filter((c) => c.phone).map((c) => [c.id, c.phone]));
+      const phoneByEmail = new Map(customers.filter((c) => c.email && c.phone).map((c) => [c.email!.toLowerCase(), c.phone]));
+      for (const o of missingPhoneOrders as any[]) {
+        o._fallbackPhone =
+          phoneById.get(o.userId) ||
+          (o.user?.email ? phoneByEmail.get(o.user.email.toLowerCase()) : null) ||
+          null;
+      }
+    }
+
     const orders = rawOrders.map(formatStoreOrder);
 
     return {
@@ -202,6 +227,31 @@ export const adminOrdersRepository = {
     });
 
     if (!order) return null;
+    if (!order.user?.phone) {
+      const customer = await prisma.customer.findFirst({
+        where: {
+          OR: [
+            { id: order.userId },
+            ...(order.user?.email ? [{ email: order.user.email }] : []),
+          ],
+          phone: { not: null },
+        },
+        select: { phone: true },
+      });
+      if (customer?.phone) {
+        (order as any)._fallbackPhone = customer.phone;
+      } else if (order.paymentId && order.paymentId.startsWith('pay_')) {
+        try {
+          const rzp = getRazorpay();
+          const payment: any = await rzp.payments.fetch(order.paymentId);
+          if (payment?.contact) {
+            (order as any)._fallbackPhone = String(payment.contact);
+          }
+        } catch {
+          // Ignore Razorpay fetch failure
+        }
+      }
+    }
     return formatStoreOrder(order);
   },
 

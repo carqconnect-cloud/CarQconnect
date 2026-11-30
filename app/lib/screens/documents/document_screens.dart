@@ -514,24 +514,9 @@ class _VehicleDocumentsScreenState extends State<VehicleDocumentsScreen>
                                   ? Globals.vehicleModel
                                   : 'No Vehicle Linked',
                               vehicleNumber: Globals.vehicleRegistration,
-                              onSwitch: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    backgroundColor: AppTheme.cardBg,
-                                    content: Text(
-                                      Globals.vehicleModel.isNotEmpty
-                                          ? 'Showing documents for ${Globals.vehicleModel}'
-                                          : 'Link a vehicle in Profile > My Vehicles',
-                                      style: TextStyle(
-                                        color: AppTheme.textPrimary,
-                                      ),
-                                    ),
-                                    behavior: SnackBarBehavior.floating,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                );
+                              onVehicleSelected: (name, reg) {
+                                if (mounted) setState(() {});
+                                _fetchDocuments(showSpinner: false);
                               },
                             ),
 

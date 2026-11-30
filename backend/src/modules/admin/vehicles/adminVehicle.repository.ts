@@ -49,6 +49,7 @@ export const adminVehicleRepository = {
               lastName: true,
               email: true,
               phone: true,
+              documents: true,
             },
           },
           documents: true,
@@ -85,13 +86,40 @@ export const adminVehicleRepository = {
             reminders: {
               orderBy: { date: 'asc' },
             },
+            documents: {
+              orderBy: { createdAt: 'desc' },
+            },
+            trips: {
+              select: {
+                id: true,
+                title: true,
+                fromName: true,
+                toName: true,
+                distance: true,
+                duration: true,
+                status: true,
+                startedAt: true,
+                completedAt: true,
+                createdAt: true,
+              },
+              orderBy: { createdAt: 'desc' },
+              take: 25,
+            },
           },
         },
         documents: {
           orderBy: { createdAt: 'desc' },
         },
         qrCode: true,
+        qrHistory: {
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        },
         gpsDevice: true,
+        gpsHistory: {
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        },
       },
     });
   },

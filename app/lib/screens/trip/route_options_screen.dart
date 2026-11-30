@@ -1001,53 +1001,62 @@ class _RouteOptionsScreenState extends State<RouteOptionsScreen>
         children: [
           // Section Title & Manage Vehicle action
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Row(
-                children: [
-                  Text(
-                    'Estimated trip cost',
-                    style: TextStyle(
-                      color: isLight ? const Color(0xFF0F172A) : Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'Estimated trip cost',
+                      style: TextStyle(
+                        color: isLight ? const Color(0xFF0F172A) : Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: _showStatePickerModal,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                      decoration: BoxDecoration(
-                        color: primaryColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: primaryColor.withValues(alpha: 0.3),
-                          width: 0.8,
+                    GestureDetector(
+                      onTap: _showStatePickerModal,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: primaryColor.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: primaryColor.withValues(alpha: 0.3),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.location_on_rounded, size: 11, color: primaryColor),
+                            const SizedBox(width: 3),
+                            Flexible(
+                              child: Text(
+                                estimate.stateName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: primaryColor,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(Icons.arrow_drop_down_rounded, size: 14, color: primaryColor),
+                          ],
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.location_on_rounded, size: 11, color: primaryColor),
-                          const SizedBox(width: 3),
-                          Text(
-                            estimate.stateName,
-                            style: TextStyle(
-                              color: primaryColor,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(Icons.arrow_drop_down_rounded, size: 14, color: primaryColor),
-                        ],
-                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              if (_userVehicles.isNotEmpty)
+              if (_userVehicles.isNotEmpty) ...[
+                const SizedBox(width: 8),
                 GestureDetector(
                   onTap: _showVehiclePickerModal,
                   child: Container(
@@ -1077,6 +1086,7 @@ class _RouteOptionsScreenState extends State<RouteOptionsScreen>
                     ),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 10),
@@ -1149,7 +1159,7 @@ class _RouteOptionsScreenState extends State<RouteOptionsScreen>
 
           // Tolls row
           _costRow(
-            'Tolls',
+            'Tolls (Cash)',
             estimate.isTwoWheeler
                 ? '₹0 (Two-Wheeler Exempt)'
                 : (estimate.tollLow == 0 && estimate.tollHigh == 0)
