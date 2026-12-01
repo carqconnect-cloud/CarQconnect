@@ -487,8 +487,6 @@ class _MapplsNativeMapState extends State<MapplsNativeMap> {
   Future<void> _syncLayers() async {
     if (_controller == null || !_styleLoaded) return;
 
-    await _registerMarkerImages();
-
     // 1. Clear old annotations
     try {
       if (_routeLine != null) {
@@ -510,7 +508,7 @@ class _MapplsNativeMapState extends State<MapplsNativeMap> {
       }
     } catch (_) {}
 
-    // 2. Draw Route Polyline
+    // 2. Draw Route Polyline immediately (before image registration)
     final bool hasValidStart = widget.startLocation != null &&
         widget.startLocation!.latitude != 0.0 &&
         widget.startLocation!.longitude != 0.0;
@@ -561,6 +559,9 @@ class _MapplsNativeMapState extends State<MapplsNativeMap> {
         debugPrint('[MapplsNativeMap] addLine error: $e');
       }
     }
+
+    // 3. Register marker images (non-blocking for route line)
+    await _registerMarkerImages();
 
     // 3. Draw Start & End Markers with clear labels
 
@@ -722,7 +723,6 @@ class _MapplsNativeMapState extends State<MapplsNativeMap> {
               right: 0,
               bottom: -56, // Offsets native Mappls logo watermark & (i) attribution off-screen below the viewport
               child: mappls.MapplsMap(
-                mapplsStyle: widget.isDark ? 'standard_night' : 'standard_day',
                 initialCameraPosition: mappls.CameraPosition(
                   target: mappls.LatLng(
                     widget.initialCenter.latitude,
@@ -738,6 +738,13 @@ class _MapplsNativeMapState extends State<MapplsNativeMap> {
                   widget.onMapCreated?.call(controller);
                   if (_styleLoaded) {
                     _syncLayers();
+                  } else {
+                    Future.delayed(const Duration(milliseconds: 700), () {
+                      if (mounted && !_styleLoaded && _controller != null) {
+                        _styleLoaded = true;
+                        _syncLayers();
+                      }
+                    });
                   }
                 },
                 onMapError: (code, message) {
